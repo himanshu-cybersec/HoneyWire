@@ -1,49 +1,156 @@
-# HoneyWire `v1.0.0`
+<div align="center">
 
-A simple, real-time **Honeypot Sensor** that runs decoy services (`SSH`, `Telnet`, `Web`) and sends instant **Telegram alerts** when someone connects or attacks.
+# HoneyWire
+
+**Real-Time Multi-Protocol Honeypot Sensor & Instant Telegram Threat Alerts**
 
 ![Version](https://img.shields.io/badge/version-v1.0.0-e11d48)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-WebSocket-009688?logo=fastapi&logoColor=white)
+![Telegram](https://img.shields.io/badge/Telegram-Live%20Alerts-26A5E4?logo=telegram&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-*Built by **Himanshu***
+*Built by **[Himanshu](https://github.com/himanshu-cybersec)***
 
-## What It Does
-- Runs **3 realistic decoy servers** on standard ports:
-  - **SSH (`:22`)** — captures scanners & banner probes
-  - **Telnet (`:23`)** — fake Ubuntu shell (never executes real commands)
-  - **Web Admin (`:80`)** — fake login page capturing credentials & scans
-- **Custom Server Identity** — change hostname, SSH banner & web title from the UI
-- **Telegram Alerts** — instant notifications with attacker IP, location & payload
-- **Dark & Light Mode** — toggle anytime with the top-right bulb icon
+</div>
+
+---
+
+## Overview
+
+**HoneyWire** is a lightweight, self-hosted **cybersecurity honeypot sensor**. It deploys realistic decoy services on standard network ports (`SSH :22`, `Telnet :23`, `Web :80`), captures **100% real incoming traffic** (zero fake logs), identifies attacker IP **location & ISP**, and sends **instant anti-spam alerts to Telegram**.
+
+All traps are **isolated passive emulators** — attacker commands are matched against safe static responses and **never executed** on your real machine.
+
+---
+
+## Screenshots
+
+### Dark Mode (Full Dashboard)
+![HoneyWire Dark Mode Dashboard](assets/dark-mode.png)
+
+### Light Mode (Controls & Custom Identity)
+![HoneyWire Light Mode Controls](assets/light-mode-controls.png)
+
+### Light Mode (Live Intrusion Stream)
+![HoneyWire Light Mode Live Feed](assets/light-mode-feed.png)
+
+---
+
+## How It Works
+
+```mermaid
+flowchart LR
+    A["Scanner / Attacker"] -->|"Port 22 / 23 / 80"| B["HoneyWire Decoy Services"]
+    B --> C["Classifier & IP Geo/ISP Intel"]
+    C --> D[("SQLite Event Store")]
+    C -->|"Live WebSocket"| E["Web Dashboard"]
+    C -->|"Anti-Spam Rate Limiter"| F["Telegram Bot Alert"]
+```
+
+---
+
+## Key Features
+
+| Feature | Description |
+| --- | --- |
+| **SSH Decoy (`:22`)** | Presents a customizable OpenSSH banner and records connection & scanner probes. |
+| **Telnet Decoy (`:23`)** | Interactive stateful Linux shell (`cd`, `ls`, `pwd`, `cat`, `whoami`, `uname -a`) — zero real execution. |
+| **Web Admin Decoy (`:80`)** | Realistic login portal capturing credentials, SQLi/XSS payloads, and `/.env` scans. |
+| **Custom Server Identity** | Edit hostname, SSH banner, and web portal title live from the dashboard. |
+| **Telegram Alerts** | Real-time push alerts with IP, Country/City/ISP, severity, and anti-spam cooldown. |
+| **Dark / Light Mode** | Smooth circular bulb light-wave transition animation with saved preference. |
+| **Live Scrollable Feed** | Fixed-height real-time intrusion log with severity badges and toast notifications. |
+
+---
 
 ## Quick Start
-Double-click **`start.bat`**, or run:
-```powershell
+
+### Windows (One-Click)
+Double-click **`start.bat`**, then open **`http://127.0.0.1:8000`**.
+
+### Manual Setup (Windows / Linux / macOS)
+```bash
+git clone https://github.com/himanshu-cybersec/HoneyWire.git
+cd HoneyWire
+
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
+
 pip install -r requirements.txt
 python run.py
 ```
-Open **`http://127.0.0.1:8000`**.
 
-## Setup Telegram Alerts
-1. Create a bot with **`@BotFather`** and copy the **Bot Token**.
-2. Get your **Chat ID** from **`@userinfobot`**.
-3. Paste both into HoneyWire, switch **Enabled** ON, and click **Save**.
+- **Dashboard:** `http://127.0.0.1:8000` *(private localhost)*
+- **Web Admin Decoy:** `http://127.0.0.1` *(port `80`)*
 
-## Folder Structure
+---
+
+## Telegram Alerts Setup
+
+1. Open Telegram and message **`@BotFather`** → send `/newbot` → copy your **Bot Token**.
+2. Press **Start** on your new bot.
+3. Message **`@userinfobot`** → copy your **Chat ID**.
+4. In HoneyWire, paste both fields, switch **Enabled** ON, click **Save**, and verify with **Test Alert**.
+
+> **Privacy note:** Your Bot Token and Chat ID are stored locally in `data/shadowtrap.db`, which is excluded via `.gitignore`.
+
+---
+
+## Testing in Your Own Lab
+
+From another machine (such as a Kali Linux VM) on your own authorized lab network, replace `<SENSOR_IP>` with the host IP:
+
+```bash
+nmap -sV -p 22,23,80 <SENSOR_IP>
+ssh admin@<SENSOR_IP>
+nc <SENSOR_IP> 23
+curl -i http://<SENSOR_IP>/.env
+```
+
+Every probe appears immediately in the **Live Intrusion Stream** and triggers a **Telegram alert**.
+
+---
+
+## Project Structure
+
 ```text
 HoneyWire/
 ├── app/
-│   ├── main.py       # Web server & live WebSocket API
-│   ├── traps.py      # SSH, Telnet & Web decoy services
-│   └── core.py       # Config, SQLite DB, IP lookup & Telegram alerts
-├── static/           # UI (index.html, style.css, app.js)
-├── run.py            # Launcher
-├── start.bat         # Windows one-click start
-├── requirements.txt
+│   ├── __init__.py   # Package version (v1.0.0)
+│   ├── core.py       # Config, SQLite DB, classifier, IP intel & Telegram sender
+│   ├── traps.py      # Asyncio SSH (:22), Telnet (:23) & Web (:80) decoys
+│   └── main.py       # FastAPI server, REST API & WebSocket stream
+├── static/
+│   ├── index.html    # Control dashboard markup
+│   ├── style.css     # Dark/Light themes, glow toggles & transitions
+│   └── app.js        # Live WebSocket updates, toasts & bulb theme wave
+├── assets/           # README screenshots
+├── run.py            # CLI launcher
+├── start.bat         # Windows double-click launcher
+├── requirements.txt  # Python dependencies
 ├── LICENSE           # MIT License
 └── README.md
 ```
 
+---
+
+## Roadmap
+
+- **`v1.0.0`** — Initial public release (SSH/Telnet/Web decoys, custom identity, Telegram alerts, Dark/Light UI)
+- **`v1.1.0`** — Session transcript replay viewer & CSV/JSON export
+- **`v1.2.0`** — Optional dashboard authentication & Discord/Slack webhooks
+
+---
+
 ## Disclaimer
-For **educational and defensive use only**. Deploy only on networks you own or have permission to monitor.
+
+HoneyWire is built strictly for **educational, research, and defensive cybersecurity purposes**. Deploy only on systems and networks you own or have explicit authorization to monitor.
+
+---
+
+## Author
+
+**Himanshu** — [@himanshu-cybersec](https://github.com/himanshu-cybersec)  
+Released under the [MIT License](LICENSE).
