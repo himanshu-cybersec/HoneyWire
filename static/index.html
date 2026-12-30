@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HoneyWire — by Himanshu</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <button class="bulb-btn bulb-top" id="btnTheme" title="Toggle Light / Dark theme" aria-label="Toggle Light / Dark theme">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 18h6"/>
+      <path d="M10 22h4"/>
+      <path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/>
+    </svg>
+  </button>
+
+  <main class="shell">
+    <!-- Open Two-Column Workspace (Header removed as requested — straight to action!) -->
+    <section class="workspace">
+      <!-- Left: Decoy Services + Collapsible Server Identity -->
+      <div class="section">
+        <div class="sec-head">
+          <h2>Decoy Services</h2>
+          <button class="link-btn" id="btnToggleIdentity">Server identity ▾</button>
+        </div>
+
+        <div class="service-rows" id="trapList"></div>
+
+        <div class="identity-panel hidden" id="identityPanel">
+          <div class="id-grid">
+            <label>Hostname (Telnet)
+              <input class="input" id="cfgHostname" type="text" placeholder="prod-app-02" />
+            </label>
+            <label>SSH Banner
+              <input class="input" id="cfgSshBanner" type="text" placeholder="SSH-2.0-OpenSSH_8.9p1 Ubuntu" />
+            </label>
+            <label>Web Portal Title
+              <input class="input" id="cfgWebTitle" type="text" placeholder="Gateway Management Console" />
+            </label>
+            <label>Web Portal Subtitle
+              <input class="input" id="cfgWebSubtitle" type="text" placeholder="Authorized Personnel Only" />
+            </label>
+          </div>
+          <div class="row-end">
+            <span class="msg hidden" id="idMsg"></span>
+            <button class="btn btn-primary" id="btnSaveIdentity">Apply</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Telegram Alerts -->
+      <div class="section">
+        <div class="sec-head">
+          <h2>Telegram Alerts</h2>
+          <label class="mini-switch" title="Enable/Disable Telegram alerts">
+            <span class="mini-switch-txt">Enabled</span>
+            <span class="toggle">
+              <input type="checkbox" id="tgEnabled" />
+              <span class="slider"></span>
+            </span>
+          </label>
+        </div>
+
+        <div class="tg-form">
+          <label><span>Bot Token <em>(@BotFather)</em></span>
+            <input class="input" id="tgToken" type="password" placeholder="123456:ABC-DEF..." autocomplete="off" />
+          </label>
+          <div class="hint" id="tgTokenHint">Stored locally only.</div>
+
+          <label><span>Chat ID <em>(@userinfobot)</em></span>
+            <input class="input" id="tgChatId" type="text" placeholder="987654321" autocomplete="off" />
+          </label>
+
+          <div class="row-end">
+            <button class="btn btn-ghost" id="btnTestTg">Test Alert</button>
+            <button class="btn btn-primary" id="btnSaveTg">Save</button>
+          </div>
+          <div class="msg hidden" id="tgMsg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Full-Width Live Stream -->
+    <section class="section feed-section">
+      <div class="sec-head">
+        <h2>Live Intrusion Stream</h2>
+        <button class="link-btn danger" id="btnClear">Clear</button>
+      </div>
+      <div class="feed-wrap">
+        <table class="feed">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Port</th>
+              <th>Severity</th>
+              <th>Source IP</th>
+              <th>Type</th>
+              <th>Payload</th>
+            </tr>
+          </thead>
+          <tbody id="logBody">
+            <tr><td colspan="6" class="empty">Listening silently for real incoming traffic…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Subtle Bottom Status Bar -->
+    <footer class="foot">
+      <span class="foot-live">
+        <i class="dot" id="wsDot"></i>
+        <span id="statusText">LIVE</span>
+        <span class="sep">·</span>
+        <span class="mono"><b id="statTotal">0</b> hits</span>
+        <span class="sep">·</span>
+        <span class="mono"><b id="statIps">0</b> ips</span>
+        <span class="sep">·</span>
+        <span class="mono"><b id="statCreds">0</b> creds</span>
+      </span>
+      <span><strong>HoneyWire</strong> v1.0.0 · by <strong>Himanshu</strong></span>
+    </footer>
+  </main>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
