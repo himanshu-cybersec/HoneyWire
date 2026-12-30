@@ -26,14 +26,9 @@ All traps are **isolated passive emulators** — attacker commands are matched a
 
 ## Screenshots
 
-### Dark Mode (Full Dashboard)
-![HoneyWire Dark Mode Dashboard](assets/dark-mode.png)
-
-### Light Mode (Controls & Custom Identity)
-![HoneyWire Light Mode Controls](assets/light-mode-controls.png)
-
-### Light Mode (Live Intrusion Stream)
-![HoneyWire Light Mode Live Feed](assets/light-mode-feed.png)
+| Dark Mode (Full Dashboard) | Light Mode (Controls) | Light Mode (Live Feed) |
+| :---: | :---: | :---: |
+| <img src="assets/dark-mode.png" alt="Dark Mode Dashboard" width="320" /> | <img src="assets/light-mode-controls.png" alt="Light Mode Controls" width="320" /> | <img src="assets/light-mode-feed.png" alt="Light Mode Live Feed" width="320" /> |
 
 ---
 
@@ -136,11 +131,9 @@ HoneyWire/
 
 ---
 
-## Roadmap
+## Changelog
 
-- **`v1.0.0`** — Initial public release (SSH/Telnet/Web decoys, custom identity, Telegram alerts, Dark/Light UI)
-- **`v1.1.0`** — Session transcript replay viewer & CSV/JSON export
-- **`v1.2.0`** — Optional dashboard authentication & Discord/Slack webhooks
+- **`v1.0.0`** — Initial public release (SSH `:22`, Telnet `:23`, and Web `:80` decoys, custom server identity, IP Geo/ISP lookup, Telegram alerts with anti-spam cooldown, Dark/Light bulb transition UI, fixed-height live intrusion stream)
 
 ---
 
