@@ -4,7 +4,7 @@
 
 **Real-Time Multi-Protocol Honeypot Sensor & Instant Telegram Threat Alerts**
 
-![Version](https://img.shields.io/badge/version-v1.0.0-e11d48)
+![Version](https://img.shields.io/badge/version-v1.1.0-e11d48)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-WebSocket-009688?logo=fastapi&logoColor=white)
 ![Telegram](https://img.shields.io/badge/Telegram-Live%20Alerts-26A5E4?logo=telegram&logoColor=white)
@@ -18,7 +18,7 @@
 
 ## Overview
 
-**HoneyWire** is a lightweight, self-hosted **cybersecurity honeypot sensor**. It deploys realistic decoy services on standard network ports (`SSH :22`, `Telnet :23`, `Web :80`), captures **100% real incoming traffic** (zero fake logs), identifies attacker IP **location & ISP**, and sends **instant anti-spam alerts to Telegram**.
+**HoneyWire** is a lightweight, self-hosted **cybersecurity honeypot sensor**. It deploys realistic decoy services on standard network ports (`SSH :22`, `Telnet :23`, `FTP :21`, `Web :80`), captures **100% real incoming traffic** (zero fake logs), identifies attacker IP **location & ISP**, and sends **instant anti-spam alerts to Telegram**.
 
 All traps are **isolated passive emulators** — attacker commands are matched against safe static responses and **never executed** on your real machine.
 
@@ -36,7 +36,7 @@ All traps are **isolated passive emulators** — attacker commands are matched a
 
 ```mermaid
 flowchart LR
-    A["Scanner / Attacker"] -->|"Port 22 / 23 / 80"| B["HoneyWire Decoy Services"]
+    A["Scanner / Attacker"] -->|"Port 21 / 22 / 23 / 80"| B["HoneyWire Decoy Services"]
     B --> C["Classifier & IP Geo/ISP Intel"]
     C --> D[("SQLite Event Store")]
     C -->|"Live WebSocket"| E["Web Dashboard"]
@@ -51,11 +51,12 @@ flowchart LR
 | --- | --- |
 | **SSH Decoy (`:22`)** | Presents a customizable OpenSSH banner and records connection & scanner probes. |
 | **Telnet Decoy (`:23`)** | Interactive stateful Linux shell (`cd`, `ls`, `pwd`, `cat`, `whoami`, `uname -a`) — zero real execution. |
+| **FTP Decoy (`:21`)** | Realistic `vsFTPd 3.0.5` decoy capturing `USER`/`PASS` login attempts & probes. |
 | **Web Admin Decoy (`:80`)** | Realistic login portal capturing credentials, SQLi/XSS payloads, and `/.env` scans. |
 | **Custom Server Identity** | Edit hostname, SSH banner, and web portal title live from the dashboard. |
 | **Telegram Alerts** | Real-time push alerts with IP, Country/City/ISP, severity, and anti-spam cooldown. |
 | **Dark / Light Mode** | Smooth circular bulb light-wave transition animation with saved preference. |
-| **Live Scrollable Feed** | Fixed-height real-time intrusion log with severity badges and toast notifications. |
+| **Live Scrollable Feed** | Fixed-height real-time intrusion log with port filter (`All Ports`, SSH, Telnet, FTP, Web), CSV/JSON export, and toast notifications. |
 
 ---
 
@@ -98,9 +99,10 @@ python run.py
 From another machine (such as a Kali Linux VM) on your own authorized lab network, replace `<SENSOR_IP>` with the host IP:
 
 ```bash
-nmap -sV -p 22,23,80 <SENSOR_IP>
+nmap -sV -p 21,22,23,80 <SENSOR_IP>
 ssh admin@<SENSOR_IP>
 nc <SENSOR_IP> 23
+nc <SENSOR_IP> 21
 curl -i http://<SENSOR_IP>/.env
 ```
 
@@ -113,9 +115,9 @@ Every probe appears immediately in the **Live Intrusion Stream** and triggers a 
 ```text
 HoneyWire/
 ├── app/
-│   ├── __init__.py   # Package version (v1.0.0)
+│   ├── __init__.py   # Package version (v1.1.0)
 │   ├── core.py       # Config, SQLite DB, classifier, IP intel & Telegram sender
-│   ├── traps.py      # Asyncio SSH (:22), Telnet (:23) & Web (:80) decoys
+│   ├── traps.py      # Asyncio SSH (:22), Telnet (:23), FTP (:21) & Web (:80) decoys
 │   └── main.py       # FastAPI server, REST API & WebSocket stream
 ├── static/
 │   ├── index.html    # Control dashboard markup
@@ -133,6 +135,7 @@ HoneyWire/
 
 ## Changelog
 
+- **`v1.1.0`** — Added FTP (`:21`) decoy trap (`vsFTPd 3.0.5`), port filter (`All Ports`), CSV/JSON export, persisted IP Geo/ISP metadata in SQLite across refreshes, responsive lightbulb toggle spacing, and fixed Server identity toggle label
 - **`v1.0.0`** — Initial public release (SSH `:22`, Telnet `:23`, and Web `:80` decoys, custom server identity, IP Geo/ISP lookup, Telegram alerts with anti-spam cooldown, Dark/Light bulb transition UI, fixed-height live intrusion stream)
 
 ---

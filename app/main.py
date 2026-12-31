@@ -1,16 +1,18 @@
-"""ShadowTrap FastAPI server — minimal Honeypot + Telegram alerts."""
+"""HoneyWire FastAPI server — real-time Honeypot + Telegram alerts."""
 
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -51,10 +53,11 @@ ws_hub = WSManager()
 
 
 async def handle_trap_event(ev: dict[str, Any]) -> None:
-    # Enrich event with real IP geo/ISP intel (cached, instant for LAN/loopback)
+    # Enrich event with real IP geo/ISP intel (cached, instant for LAN/loopback) and persist in SQLite
     geo = await asyncio.to_thread(lookup_ip, ev.get("source_ip", ""))
     ev.setdefault("meta", {})["geo"] = geo
-    await ws_hub.broadcast("attack_event", {"event": ev, "stats": store.get_stats()})
+    store.update_event_meta(ev["id"], {"geo": geo})
+    await ws_hub.broadcast("attack_event", {"event": ev, "stats": store.get_stats(), "analytics": store.get_analytics()})
 
     # Forward alert to Telegram asynchronously with anti-spam rate limiting
     cfg = settings_store.get_all()
@@ -81,7 +84,7 @@ traps = TrapManager(CONFIG, store, handle_trap_event, profile_provider=settings_
 async def sync_traps_with_settings() -> None:
     cfg = settings_store.get_all()
     enabled_map = cfg.get("traps_enabled") or {}
-    for trap_id in ("ssh", "telnet", "web"):
+    for trap_id in ("ssh", "telnet", "ftp", "web"):
         should_run = bool(enabled_map.get(trap_id, True))
         is_running = traps.status[trap_id]["running"]
         if should_run and not is_running:
@@ -94,7 +97,7 @@ def public_settings() -> dict[str, Any]:
     cfg = settings_store.get_all()
     token = cfg.get("telegram_bot_token", "")
     return {
-        "traps_enabled": cfg.get("traps_enabled", {"ssh": True, "telnet": True, "web": True}),
+        "traps_enabled": cfg.get("traps_enabled", {"ssh": True, "telnet": True, "ftp": True, "web": True}),
         "server_hostname": cfg.get("server_hostname", "prod-app-02"),
         "ssh_banner": cfg.get("ssh_banner", CONFIG.ssh_banner),
         "web_portal_title": cfg.get("web_portal_title", "Gateway Management Console"),
@@ -111,7 +114,8 @@ def snapshot() -> dict[str, Any]:
         "version": __version__,
         "traps": traps.get_status(),
         "stats": store.get_stats(),
-        "events": store.get_events(limit=60),
+        "analytics": store.get_analytics(),
+        "events": store.get_events(limit=120),
         "config": public_settings(),
     }
 
@@ -178,6 +182,50 @@ async def api_overview() -> dict[str, Any]:
     return snapshot()
 
 
+@app.get("/api/analytics")
+async def api_analytics() -> dict[str, Any]:
+    return store.get_analytics()
+
+
+@app.get("/api/sessions")
+async def api_sessions(limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
+    return {"sessions": store.get_sessions(limit=limit)}
+
+
+@app.get("/api/sessions/{session_id}")
+async def api_session_detail(session_id: str) -> dict[str, Any]:
+    session = store.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return session
+
+
+@app.get("/api/export")
+async def api_export(format: str = Query("json", pattern="^(json|csv)$")) -> Response:
+    events = store.get_events(limit=500)
+    if format == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["id", "created_at", "service", "severity", "category", "risk_score", "source_ip", "source_port", "geo", "username", "password", "payload", "session_id"])
+        for ev in events:
+            geo = (ev.get("meta") or {}).get("geo") or {}
+            writer.writerow([
+                ev["id"], ev["created_at"], ev["service"], ev["severity"], ev["category"],
+                ev["risk_score"], ev["source_ip"], ev["source_port"], geo.get("label", ""),
+                ev["username"], ev["password"], ev["payload"], ev["session_id"],
+            ])
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="honeywire-events.csv"'},
+        )
+    return Response(
+        content=json.dumps(events, indent=2),
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="honeywire-events.json"'},
+    )
+
+
 @app.get("/api/config")
 async def api_get_config() -> dict[str, Any]:
     return public_settings()
@@ -187,7 +235,7 @@ async def api_get_config() -> dict[str, Any]:
 async def api_update_config(payload: ConfigUpdateRequest) -> dict[str, Any]:
     updates: dict[str, Any] = {}
     if payload.traps_enabled is not None:
-        clean = {k: bool(v) for k, v in payload.traps_enabled.items() if k in ("ssh", "telnet", "web")}
+        clean = {k: bool(v) for k, v in payload.traps_enabled.items() if k in ("ssh", "telnet", "ftp", "web")}
         cur = settings_store.get_all().get("traps_enabled", {})
         cur.update(clean)
         updates["traps_enabled"] = cur

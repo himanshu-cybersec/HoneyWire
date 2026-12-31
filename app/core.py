@@ -28,6 +28,7 @@ class TrapConfig:
     bind_host: str = os.getenv("SHADOWTRAP_TRAP_HOST", "0.0.0.0")
     ssh_port: int = int(os.getenv("SHADOWTRAP_SSH_PORT", "22"))
     telnet_port: int = int(os.getenv("SHADOWTRAP_TELNET_PORT", "23"))
+    ftp_port: int = int(os.getenv("SHADOWTRAP_FTP_PORT", "21"))
     web_port: int = int(os.getenv("SHADOWTRAP_WEB_PORT", "80"))
     ssh_banner: str = os.getenv("SHADOWTRAP_SSH_BANNER", "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6")
     sensor_name: str = os.getenv("SHADOWTRAP_SENSOR", "local-sensor-01")
@@ -36,7 +37,7 @@ class TrapConfig:
 CONFIG = TrapConfig()
 
 DEFAULT_SETTINGS: dict[str, Any] = {
-    "traps_enabled": {"ssh": True, "telnet": True, "web": True},
+    "traps_enabled": {"ssh": True, "telnet": True, "ftp": True, "web": True},
     "server_hostname": "prod-app-02",
     "ssh_banner": "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6",
     "web_portal_title": "Gateway Management Console",
@@ -76,6 +77,8 @@ def classify_event(*, service: str, event_type: str, payload: str = "", username
         return "Web Recon", "medium", 48
     if service == "ssh":
         return "SSH Probe", "medium", 52
+    if service == "ftp":
+        return "FTP Probe", "medium", 50
     return "Port Probe", "low", 30
 
 
@@ -303,6 +306,15 @@ class EventStore(_SQLiteBase):
             r = conn.execute("SELECT * FROM events WHERE id = ?", (cur.lastrowid,)).fetchone()
             return self._to_event(r)
 
+    def update_event_meta(self, event_id: int, meta_updates: dict[str, Any]) -> None:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT meta FROM events WHERE id = ?", (event_id,)).fetchone()
+            if not row:
+                return
+            current = json.loads(row["meta"] or "{}")
+            current.update(meta_updates)
+            conn.execute("UPDATE events SET meta = ? WHERE id = ?", (json.dumps(current), event_id))
+
     @staticmethod
     def _to_event(r: sqlite3.Row) -> dict[str, Any]:
         return {
@@ -318,6 +330,61 @@ class EventStore(_SQLiteBase):
         with self._lock, self._connect() as conn:
             rows = conn.execute("SELECT * FROM events ORDER BY id DESC LIMIT ?", (min(500, max(1, limit)),)).fetchall()
         return [self._to_event(r) for r in rows]
+
+    @staticmethod
+    def _to_session(r: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": r["id"], "sensor": r["sensor"], "service": r["service"],
+            "source_ip": r["source_ip"], "source_port": int(r["source_port"]),
+            "username": r["username"], "password": r["password"],
+            "transcript": json.loads(r["transcript"] or "[]"),
+            "event_count": int(r["event_count"]), "max_severity": r["max_severity"],
+            "started_at": r["started_at"], "ended_at": r["ended_at"],
+        }
+
+    def get_session(self, session_id: str) -> dict[str, Any] | None:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        return self._to_session(row) if row else None
+
+    def get_sessions(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute("SELECT * FROM sessions ORDER BY started_at DESC LIMIT ?", (min(200, max(1, limit)),)).fetchall()
+        return [self._to_session(r) for r in rows]
+
+    def get_analytics(self, limit: int = 5) -> dict[str, Any]:
+        lim = max(1, min(20, limit))
+        with self._lock, self._connect() as conn:
+            top_ips = [
+                {"ip": r[0], "count": int(r[1])}
+                for r in conn.execute(
+                    "SELECT source_ip, COUNT(*) AS c FROM events GROUP BY source_ip ORDER BY c DESC LIMIT ?", (lim,)
+                ).fetchall()
+            ]
+            top_users = [
+                {"value": r[0], "count": int(r[1])}
+                for r in conn.execute(
+                    "SELECT username, COUNT(*) AS c FROM events WHERE username != '' GROUP BY username ORDER BY c DESC LIMIT ?", (lim,)
+                ).fetchall()
+            ]
+            top_passwords = [
+                {"value": r[0], "count": int(r[1])}
+                for r in conn.execute(
+                    "SELECT password, COUNT(*) AS c FROM events WHERE password != '' GROUP BY password ORDER BY c DESC LIMIT ?", (lim,)
+                ).fetchall()
+            ]
+            by_service = [
+                {"service": r[0], "count": int(r[1])}
+                for r in conn.execute(
+                    "SELECT service, COUNT(*) AS c FROM events GROUP BY service ORDER BY c DESC"
+                ).fetchall()
+            ]
+        return {
+            "top_ips": top_ips,
+            "top_usernames": top_users,
+            "top_passwords": top_passwords,
+            "by_service": by_service,
+        }
 
     def get_stats(self) -> dict[str, Any]:
         with self._lock, self._connect() as conn:

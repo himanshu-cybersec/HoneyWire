@@ -8,6 +8,7 @@
   const TRAP_HELP = {
     ssh: "OpenSSH banner decoy — captures scanners & probes",
     telnet: "Stateful Linux shell — captures creds & commands",
+    ftp: "vsFTPd banner decoy — captures creds & probes",
     web: "Custom login portal — captures creds, SQLi & scans",
   };
 
@@ -113,14 +114,21 @@
     $("cfgWebSubtitle").value = c.web_portal_subtitle || "Firmware v4.2.1 • Authorized Personnel Only";
   }
 
+  function getFilteredEvents() {
+    const svc = $("filterService")?.value || "";
+    return state.events.filter((e) => !svc || e.service === svc);
+  }
+
   function renderLog() {
     const body = $("logBody");
-    if (!state.events.length) {
-      body.innerHTML = `<tr><td colspan="6" class="empty">Listening silently for real incoming traffic…</td></tr>`;
+    const items = getFilteredEvents();
+    if (!items.length) {
+      const msg = state.events.length ? "No events match the selected port." : "Listening silently for real incoming traffic…";
+      body.innerHTML = `<tr><td colspan="6" class="empty">${msg}</td></tr>`;
       return;
     }
-    body.innerHTML = state.events
-      .slice(0, 60)
+    body.innerHTML = items
+      .slice(0, 100)
       .map((e) => {
         const geo = (e.meta && e.meta.geo && e.meta.geo.label) ? ` <span style="color:var(--muted);font-size:11px">(${esc(e.meta.geo.label)})</span>` : "";
         const cls = state.newestId === e.id ? "row-new" : "";
@@ -175,8 +183,10 @@
   $("btnToggleIdentity").addEventListener("click", () => {
     const panel = $("identityPanel");
     const hidden = panel.classList.toggle("hidden");
-    $("btnToggleIdentity").textContent = hidden ? "Customize server identity ▾" : "Hide identity ▴";
+    $("btnToggleIdentity").textContent = hidden ? "Server identity ▾" : "Hide identity ▴";
   });
+
+  $("filterService")?.addEventListener("change", renderLog);
 
   document.body.addEventListener("change", async (e) => {
     const inp = e.target.closest("[data-trap]");

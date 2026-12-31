@@ -34,6 +34,7 @@ def main() -> None:
     print(f"  Dashboard   : {url}")
     print(f"  SSH Trap    : 0.0.0.0:{CONFIG.ssh_port}")
     print(f"  Telnet Trap : 0.0.0.0:{CONFIG.telnet_port}")
+    print(f"  FTP Trap    : 0.0.0.0:{CONFIG.ftp_port}")
     web_url = "http://127.0.0.1" if CONFIG.web_port == 80 else f"http://127.0.0.1:{CONFIG.web_port}"
     print(f"  Web Decoy   : {web_url}")
     print("  Press CTRL+C to stop.\n")

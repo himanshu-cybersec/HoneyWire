@@ -122,6 +122,7 @@ class TrapManager:
         self.status: dict[str, dict[str, Any]] = {
             "ssh": {"name": "SSH Server", "port": config.ssh_port, "running": False, "error": ""},
             "telnet": {"name": "Telnet Server", "port": config.telnet_port, "running": False, "error": ""},
+            "ftp": {"name": "FTP Server", "port": config.ftp_port, "running": False, "error": ""},
             "web": {"name": "Web Admin Portal", "port": config.web_port, "running": False, "error": ""},
         }
 
@@ -175,6 +176,7 @@ class TrapManager:
     async def start_all(self) -> None:
         await self.start_trap("ssh")
         await self.start_trap("telnet")
+        await self.start_trap("ftp")
         await self.start_trap("web")
 
     async def stop_all(self) -> None:
@@ -187,6 +189,7 @@ class TrapManager:
         handlers = {
             "ssh": (self._handle_ssh, self.config.ssh_port),
             "telnet": (self._handle_telnet, self.config.telnet_port),
+            "ftp": (self._handle_ftp, self.config.ftp_port),
             "web": (self._handle_web, self.config.web_port),
         }
         if name not in handlers:
@@ -379,7 +382,107 @@ class TrapManager:
             except Exception:
                 pass
 
-    # --- 3. Stealth Web Admin Decoy Trap ---
+    # --- 3. Stealth FTP Decoy Trap ---
+    async def _handle_ftp(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        peer = writer.get_extra_info("peername") or ("unknown", 0)
+        ip, port = str(peer[0]), int(peer[1])
+        sid = self.store.create_session(sensor=self.config.sensor_name, service="ftp", source_ip=ip, source_port=port)
+        host = self._profile()["hostname"]
+        banner = f"220 ({host}) vsFTPd 3.0.5"
+        last_user = ""
+        saw_activity = False
+
+        async def _send(line: str) -> None:
+            writer.write((line + "\r\n").encode("utf-8", errors="ignore"))
+            await writer.drain()
+
+        try:
+            await _send(banner)
+            self.store.append_transcript(sid, role="server", text=banner, severity="medium")
+
+            for _ in range(15):
+                try:
+                    raw = await asyncio.wait_for(reader.readline(), timeout=20.0)
+                except asyncio.TimeoutError:
+                    break
+                if not raw:
+                    break
+                line = raw.decode("utf-8", errors="ignore").replace("\r", "").replace("\n", "").strip()
+                if not line:
+                    continue
+                saw_activity = True
+                parts = line.split(" ", 1)
+                cmd = parts[0].upper()
+                arg = parts[1].strip() if len(parts) > 1 else ""
+
+                if cmd == "USER":
+                    last_user = arg
+                    self.store.append_transcript(sid, role="attacker", text=line, username=last_user, severity="medium")
+                    await _send("331 Please specify the password.")
+                elif cmd == "PASS":
+                    await asyncio.sleep(random.uniform(0.25, 0.6))
+                    self.store.append_transcript(
+                        sid, role="attacker", text=f"PASS {arg}", username=last_user, password=arg, severity="high"
+                    )
+                    await self._record(
+                        session_id=sid,
+                        service="ftp",
+                        event_type="auth_attempt",
+                        source_ip=ip,
+                        source_port=port,
+                        username=last_user,
+                        password=arg,
+                        payload=f"FTP login: {last_user}:{arg}",
+                        meta={"server_banner": banner},
+                    )
+                    await _send("530 Login incorrect.")
+                elif cmd == "SYST":
+                    await _send("215 UNIX Type: L8")
+                elif cmd == "FEAT":
+                    await _send("211-Features:\r\n UTF8\r\n211 End")
+                elif cmd == "PWD":
+                    await _send('257 "/" is the current directory')
+                elif cmd == "TYPE":
+                    await _send("200 Switching to Binary mode.")
+                elif cmd == "QUIT":
+                    self.store.append_transcript(sid, role="attacker", text="QUIT", severity="low")
+                    await _send("221 Goodbye.")
+                    break
+                else:
+                    self.store.append_transcript(sid, role="attacker", text=line, severity="medium")
+                    await self._record(
+                        session_id=sid,
+                        service="ftp",
+                        event_type="ftp_command",
+                        source_ip=ip,
+                        source_port=port,
+                        username=last_user,
+                        payload=line,
+                        meta={"server_banner": banner},
+                    )
+                    await _send("530 Please login with USER and PASS.")
+
+            if not saw_activity:
+                await self._record(
+                    session_id=sid,
+                    service="ftp",
+                    event_type="banner_probe",
+                    source_ip=ip,
+                    source_port=port,
+                    payload="FTP connection probe",
+                    meta={"server_banner": banner},
+                )
+        except Exception:
+            pass
+        finally:
+            self.store.close_session(sid)
+            try:
+                writer.close()
+                await writer.wait_closed()
+            except Exception:
+                pass
+
+    # --- 4. Stealth Web Admin Decoy Trap ---
     async def _handle_web(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer = writer.get_extra_info("peername") or ("unknown", 0)
         ip, port = str(peer[0]), int(peer[1])
