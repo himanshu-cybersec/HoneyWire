@@ -110,6 +110,19 @@ Every probe appears immediately in the **Live Intrusion Stream** and triggers a 
 
 ---
 
+## API Endpoints
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/api/overview` | Full snapshot of trap status, stats, analytics, recent events & config |
+| `GET` | `/api/analytics` | Top source IPs, usernames, passwords & service breakdown |
+| `GET` | `/api/sessions` | Recent interactive sessions (`limit` query param, max `200`) |
+| `GET` | `/api/sessions/{session_id}` | Full transcript & metadata for a single session |
+| `GET` | `/api/export?format=csv\|json` | Export up to 500 captured events as CSV or JSON |
+| `GET` | `/api/config` | Read public sensor & trap settings |
+
+---
+
 ## Project Structure
 
 ```text
